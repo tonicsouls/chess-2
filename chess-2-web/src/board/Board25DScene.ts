@@ -269,7 +269,7 @@ export class Board25DScene {
   private keyLight!: THREE.DirectionalLight;
   private rimLight!: THREE.DirectionalLight;
   private duelSpot!: THREE.SpotLight;
-  private targetBgColor = new THREE.Color(0x000000);
+  private targetBgColor = new THREE.Color(0x121620);
   private titleDemoOrbit = false;
   private titleOrbitAngle = 0.25;
   private heroOrbitTarget: THREE.Vector3 | null = null;
@@ -311,7 +311,7 @@ export class Board25DScene {
     prewarmAllSpriteTextures();
     this.callbacks = callbacks;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x000000);
+    this.scene.background = new THREE.Color(0x121620);
 
     this.camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 100);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -768,7 +768,7 @@ export class Board25DScene {
         this.bloomPass.strength = 0.16;
         break;
       default:
-        this.targetBgColor.setHex(0x000000);
+        this.targetBgColor.setHex(0x121620);
         this.hemiLight.intensity = 1.2;
         this.keyLight.color.setHex(0xfff8ed);
         this.keyLight.intensity = 1.15;

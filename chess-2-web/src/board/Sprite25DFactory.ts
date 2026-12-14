@@ -79,11 +79,11 @@ function slashLine(
 // ============================================================================
 function drawClassicSculptedPiece(ctx: CanvasRenderingContext2D, type: PieceType, color: ColorSide): void {
   const isW = color === 'w';
-  const fill = isW ? '#ffffff' : '#253754';
-  const rim = isW ? '#000000' : '#8cb0df';
-  const stepFill = isW ? '#000000' : '#162236';
-  const detailCol = isW ? '#000000' : '#8cb0df';
-  const lw = isW ? 5.5 : 3.8;
+  const fill = isW ? '#ffffff' : '#3d5a8a';
+  const rim = isW ? '#000000' : '#d8e9ff';
+  const stepFill = isW ? '#000000' : '#273b5c';
+  const detailCol = isW ? '#000000' : '#d8e9ff';
+  const lw = isW ? 5.5 : 5.4;
 
   const sf = (pathFn: () => void, f = fill, s = rim, w = lw) => {
     ctx.beginPath();
@@ -234,13 +234,13 @@ function drawOminousFacelessWarrior(
   hasScarf: boolean,
 ): void {
   const isW = color === 'w';
-  const coat = isW ? '#dcd7cb' : '#22314c';
-  const coatShade = isW ? '#a8a296' : '#152033';
-  const armor = isW ? '#ece8de' : '#2f4366';
-  const shadowMask = '#090a0f'; // Pitch-dark faceless cowl/helm shadow
-  const ink = isW ? '#141210' : '#090d14';
-  const trim = isW ? '#38465a' : '#8fb4e0';
-  const steel = isW ? '#cfd6e2' : '#9ab4d6';
+  const coat = isW ? '#dcd7cb' : '#3b5482';
+  const coatShade = isW ? '#a8a296' : '#263859';
+  const armor = isW ? '#ece8de' : '#4f6ea3';
+  const shadowMask = '#0d111a'; // Pitch-dark faceless cowl/helm shadow
+  const ink = isW ? '#141210' : '#b8d2f4';
+  const trim = isW ? '#38465a' : '#c8e0ff';
+  const steel = isW ? '#cfd6e2' : '#c4daf7';
   const crimson = '#b81d34';
 
   const bodyGrad = ctx.createLinearGradient(50, 30, 200, 230);
