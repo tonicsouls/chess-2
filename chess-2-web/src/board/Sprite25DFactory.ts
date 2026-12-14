@@ -3,10 +3,11 @@ import type { ColorSide, FileChar, PieceType, SpriteTier } from '../types/chess'
 
 export type SpriteForm = 'classic' | 'warrior';
 
-const TEX_SIZE = 512;
+const TEX_SIZE = 768;
 const texCache = new Map<string, THREE.CanvasTexture>();
 let vengeanceMangaCache: string | null = null;
 const ascensionMangaCache = new Map<string, string>();
+let moonAlchemyTexCache: THREE.CanvasTexture | null = null;
 
 function drawCanvasPiece(
   type: PieceType,
@@ -21,7 +22,7 @@ function drawCanvasPiece(
   cvs.height = TEX_SIZE;
   const ctx = cvs.getContext('2d')!;
   ctx.clearRect(0, 0, TEX_SIZE, TEX_SIZE);
-  ctx.scale(2, 2); // 256x256 logical space -> crisp 512x512 HD sprite
+  ctx.scale(3, 3); // 256x256 logical space -> razor-sharp 768x768 Retina HD sprite
 
   if (form === 'classic') {
     drawClassicSculptedPiece(ctx, type, color);
@@ -602,9 +603,147 @@ export function getSprite25DTexture(
   const cvs = drawCanvasPiece(type, color, form, tier, originFile, hasScarf);
   const tex = new THREE.CanvasTexture(cvs);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
   tex.needsUpdate = true;
   texCache.set(key, tex);
   return tex;
+}
+
+export function getMoonAlchemyCircleTexture(): THREE.CanvasTexture {
+  if (moonAlchemyTexCache) return moonAlchemyTexCache;
+
+  const size = 1024;
+  const cvs = document.createElement('canvas');
+  cvs.width = size;
+  cvs.height = size;
+  const ctx = cvs.getContext('2d')!;
+  const c = size / 2;
+
+  ctx.clearRect(0, 0, size, size);
+  ctx.save();
+  ctx.translate(c, c);
+
+  // Soft golden-lunar halo behind sigils
+  const halo = ctx.createRadialGradient(0, 0, 90, 0, 0, 480);
+  halo.addColorStop(0, 'rgba(255, 238, 160, 0.35)');
+  halo.addColorStop(0.55, 'rgba(158, 232, 255, 0.14)');
+  halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(0, 0, 480, 0, Math.PI * 2);
+  ctx.fill();
+
+  const ring = (r: number, lw: number, col: string) => {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.stroke();
+  };
+
+  // Double outer golden-lunar arcane rings
+  ring(470, 8, '#ffe488');
+  ring(450, 3, '#fff8dc');
+  ring(402, 5, '#ffe488');
+  ring(384, 2.5, '#9ee8ff');
+  ring(220, 4, '#ffe488');
+  ring(132, 3.5, '#fff8dc');
+
+  // 36 radial alchemy ticks & rune hatches between outer rings
+  for (let i = 0; i < 36; i++) {
+    const a = (i / 36) * Math.PI * 2;
+    const rIn = i % 3 === 0 ? 404 : 420;
+    ctx.strokeStyle = i % 3 === 0 ? '#fff8dc' : '#ffe488';
+    ctx.lineWidth = i % 3 === 0 ? 4 : 2;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * rIn, Math.sin(a) * rIn);
+    ctx.lineTo(Math.cos(a) * 448, Math.sin(a) * 448);
+    ctx.stroke();
+
+    if (i % 3 === 1) {
+      // Tiny arcane glyph crossbars
+      ctx.save();
+      ctx.rotate(a);
+      ctx.strokeStyle = '#9ee8ff';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(426, -12);
+      ctx.lineTo(426, 12);
+      ctx.moveTo(416, 0);
+      ctx.lineTo(436, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Inscribed Sacred Hexagram (2 overlapping equilateral triangles)
+  const drawPoly = (sides: number, r: number, offsetRad: number, lw: number, col: string) => {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    for (let i = 0; i <= sides; i++) {
+      const a = offsetRad + (i / sides) * Math.PI * 2;
+      const x = Math.cos(a) * r;
+      const y = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  };
+
+  drawPoly(3, 382, -Math.PI / 2, 5.5, '#ffe488');
+  drawPoly(3, 382, Math.PI / 2, 5.5, '#fff8dc');
+  drawPoly(8, 304, Math.PI / 8, 3.2, '#9ee8ff');
+  drawPoly(4, 304, 0, 2.8, 'rgba(255, 228, 136, 0.72)');
+
+  // Draw glowing crescent moons at 4 cardinal nodes & center
+  const drawCrescent = (cx: number, cy: number, rOuter: number, rot: number, col: string) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(0, 0, rOuter, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.beginPath();
+    ctx.arc(rOuter * 0.42, -rOuter * 0.14, rOuter * 0.82, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+
+  // 4 cardinal crescent sigils around outer ring
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    const nx = Math.cos(a) * 326;
+    const ny = Math.sin(a) * 326;
+    ringAt(ctx, nx, ny, 42, 3, '#9ee8ff');
+    drawCrescent(nx, ny, 28, a + Math.PI * 0.25, '#ffe488');
+  }
+
+  // Radiant central eclipse / crescent emblem
+  drawCrescent(0, 0, 88, -0.35, '#fff8dc');
+  ring(48, 2.5, 'rgba(158, 232, 255, 0.85)');
+
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(cvs);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  moonAlchemyTexCache = tex;
+  return tex;
+}
+
+function ringAt(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, lw: number, col: string): void {
+  ctx.strokeStyle = col;
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
 }
 
 export function prewarmAllSpriteTextures(): void {

@@ -371,9 +371,12 @@ export class UIManager {
       this.skipDialogue();
       this.hooks.onSkipCutscene();
     };
+    const advanceBeatOnly = () => {
+      this.skipDialogue();
+    };
     this.skipBtn.onclick = triggerSkip;
-    this.captionBox.onclick = triggerSkip;
-    this.flashbackOverlay.onclick = triggerSkip;
+    this.captionBox.onclick = advanceBeatOnly;
+    this.flashbackOverlay.onclick = advanceBeatOnly;
 
     this.rematchBtn.onclick = () => {
       this.endModal.classList.add('hidden');

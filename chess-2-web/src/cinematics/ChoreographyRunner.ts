@@ -7,6 +7,7 @@ import {
 } from '../board/Board25DScene';
 import {
   getAscensionMemoryMangaUrl,
+  getMoonAlchemyCircleTexture,
   getSprite25DTexture,
   getVengeanceFlashbackMangaUrl,
 } from '../board/Sprite25DFactory';
@@ -23,11 +24,8 @@ import {
   getNarratorEntry,
   getPawnUnderdogSpeech,
   getPieceMonologue,
-  getPostFlashbackReassurance,
   getSunsetAscensionScript,
-  getVengeanceConfrontationClosing,
-  getVengeanceExchange,
-  getVengeanceKillerReply,
+  getVengeanceConversation,
   type MonologueLine,
   type NarratorLine,
 } from '../data/dialogueDb';
@@ -151,7 +149,7 @@ export class ChoreographyRunner {
     const isVengeance =
       ctx.isCapture &&
       (ctx.avengedAllyType !== null || ctx.isRevengeCapture) &&
-      this.vengeanceFlashbacksUsed < 2 &&
+      this.vengeanceFlashbacksUsed < 4 &&
       !this.skipRequested;
 
     const isTacticalOrCinematic =
@@ -308,7 +306,9 @@ export class ChoreographyRunner {
     const defType = ctx.capturedType ?? 'p';
     const defColor: ColorSide = pcolor === 'w' ? 'b' : 'w';
     const allyType = ctx.avengedAllyType ?? 'p';
-    const ex = getVengeanceExchange();
+    const sideSign = pcolor === 'w' ? 1 : -1;
+    const sig = getSignatureColor25D(ptype, pcolor, ctx.toSq);
+    const conv = getVengeanceConversation(ptype, allyType, defType);
 
     // BEAT 1: Slow B&W Manga Flashback
     audioManager.playSfx('rain_wind');
@@ -316,15 +316,15 @@ export class ChoreographyRunner {
     await this.ui.showFlashback(
       allyType,
       pcolor,
-      ex.dying.en,
-      ex.dying.jp,
+      conv.dyingEn,
+      conv.dyingJp,
       3.5 * settingsStore.getDurationScale(),
       getVengeanceFlashbackMangaUrl(),
     );
 
     if (this.skipRequested) return;
 
-    // BEAT 2: Post-Flashback Quiet Reflection (unique to fallen piece type!)
+    // BEAT 2: Post-Flashback Emotional Reflection (Rook, Queen, Knight, King, Bishop, Pawn)
     this.board.setArenaMood('vengeance', startPos);
     if (attacker) {
       this.board.setPieceForm(attacker, 'warrior', 'awakened', true);
@@ -339,20 +339,20 @@ export class ChoreographyRunner {
     await this.ui.showMonologue(
       ptype,
       pcolor,
-      getPostFlashbackReassurance(allyType),
-      1.9 * settingsStore.getDurationScale(),
+      conv.reflection,
+      1.95 * settingsStore.getDurationScale(),
     );
 
     if (this.skipRequested) return;
 
-    // BEAT 3: Back-and-forth confrontation with killer
-    await this.ui.showMonologue(ptype, pcolor, ex.avenger, 1.65 * settingsStore.getDurationScale());
+    // BEAT 3: Back-and-forth conversation about the life taken (Avenger confronts -> Killer shuns -> Avenger answers)
+    await this.ui.showMonologue(ptype, pcolor, conv.confrontation, 1.8 * settingsStore.getDurationScale());
     if (this.skipRequested) return;
 
     this.board.setArenaMood('vengeance', endPos);
     this.board.dialogueCloseup(endPos, defColor === 'w');
     await this.waitSkippable(0.25);
-    await this.ui.showMonologue(defType, defColor, getVengeanceKillerReply(defType), 1.7 * settingsStore.getDurationScale());
+    await this.ui.showMonologue(defType, defColor, conv.killerShun, 1.85 * settingsStore.getDurationScale());
     if (this.skipRequested) return;
 
     if (ptype === 'p' && defType !== 'p') {
@@ -368,40 +368,71 @@ export class ChoreographyRunner {
       );
       this.board.setHeroOrbit(null);
     } else {
-      this.board.setArenaMood('vengeance', startPos);
+      this.board.setArenaMood(ptype === 'k' ? 'twilight' : 'vengeance', startPos);
       this.board.dialogueCloseup(startPos, pcolor === 'w');
       await this.ui.showMonologue(
         ptype,
         pcolor,
-        getVengeanceConfrontationClosing(defType),
-        1.55 * settingsStore.getDurationScale(),
+        conv.avengerVow,
+        1.75 * settingsStore.getDurationScale(),
       );
     }
 
     if (this.skipRequested || !attacker) return;
 
-    // BEAT 4: Deliberate Mad Aura build-up directly on sprite
-    this.board.setArenaMood('crimson', startPos);
-    this.board.diveToTile(startPos, endPos, 'ots', pcolor === 'w' ? 1 : -1);
+    // BEAT 4: Physical Clash & Mad Aura Build-Up
+    if (ptype !== 'k' && defender) {
+      const dir = endPos.clone().sub(startPos);
+      dir.y = 0;
+      if (dir.lengthSq() < 0.01) dir.set(0, 0, -sideSign);
+      dir.normalize();
+      const contactPos = endPos.clone().addScaledVector(dir, -0.82);
+
+      this.board.setArenaMood('duel', endPos);
+      this.board.diveToTile(startPos, endPos, 'dutch', sideSign);
+      audioManager.playSfx('sword_draw', 1.15);
+      await gsap.to(attacker.root.position, {
+        x: contactPos.x,
+        z: contactPos.z,
+        duration: 0.24 * settingsStore.getDurationScale(),
+        ease: 'power3.in',
+      });
+      audioManager.playSfx('katana_shing', 1.2);
+      this.spawnSparks(contactPos.clone().lerp(endPos, 0.5).setY(0.68), 0xffe49c, 8);
+      this.board.shake(0.22, 0.22);
+      await gsap.to(attacker.root.position, {
+        x: startPos.x,
+        z: startPos.z,
+        duration: 0.22 * settingsStore.getDurationScale(),
+        ease: 'power2.out',
+      });
+    }
+
+    if (this.skipRequested) return;
+
+    this.board.setArenaMood(ptype === 'k' ? 'twilight' : 'crimson', startPos);
+    this.board.diveToTile(startPos, endPos, ptype === 'k' ? 'sky_tilt' : 'ots', sideSign);
     audioManager.playSfx('check_heartbeat');
     audioManager.playSfx('resonance_riser');
 
+    const auraColor = ptype === 'k' ? 0xffe488 : 0xff1c36;
     const auraTween = { val: 0.2 };
     await Promise.all([
-      this.anticipationCoil(attacker, endPos, 0.72),
+      this.anticipationCoil(attacker, endPos, 0.65),
       gsap.to(auraTween, {
         val: 2.35,
-        duration: 0.78 * settingsStore.getDurationScale(),
+        duration: 0.72 * settingsStore.getDurationScale(),
         ease: 'power2.in',
         onUpdate: () => {
-          this.board.setPieceMadAura(attacker, auraTween.val, 0xff1c36);
+          this.board.setPieceMadAura(attacker, auraTween.val, auraColor);
         },
       }),
     ]);
 
-    // BEAT 5: Multi-step Clash & Pass-Through Slash Finisher
+    // BEAT 5: Full Piece-Specific Multi-Step Finisher (King unleashes Divine Judgement!)
     if (!this.skipRequested) {
-      await this.performPassThroughDuelFinisher(attacker, defender, startPos, endPos, new THREE.Color(0xff223d), pcolor === 'w' ? 1 : -1);
+      await this.performPieceSpecificMultiStepFinisher(ptype, pcolor, attacker, defender, startPos, endPos, sig, sideSign);
+      this.board.playBystanderRecoil(endPos, 2.4);
       await this.hitStopAndImpact(160, 2);
     }
 
@@ -776,19 +807,150 @@ export class ChoreographyRunner {
       return;
     }
 
-    // King: Two measured broadsword clashes driving defender back before decisive downward cleave
+    // King: DIVINE JUDGEMENT — Orbital Moon Alchemy Circle + Sky-to-Earth Laser Strike!
+    await this.performKingDivineJudgement(pcolor, attacker, defender, fromPos, endPos, sideSign);
+  }
+
+  private async performKingDivineJudgement(
+    _pcolor: ColorSide,
+    attacker: SpritePiece25D,
+    defender: SpritePiece25D | undefined,
+    fromPos: THREE.Vector3,
+    endPos: THREE.Vector3,
+    sideSign: number,
+  ): Promise<void> {
+    const durScale = settingsStore.getDurationScale();
+    const moonTex = getMoonAlchemyCircleTexture();
+
+    this.board.setArenaMood('twilight', endPos);
     this.board.diveToTile(fromPos, endPos, 'sky_tilt', sideSign);
-    audioManager.playSfx('sword_draw', 0.85);
-    await gsap.to(attacker.root.position, {
-      x: endPos.x - dir.x * 0.55,
-      z: endPos.z - dir.z * 0.55,
-      duration: 0.24 * durScale,
+    this.ui.showKanji('神罰', '#ffe388', 1100);
+    audioManager.playSfx('resonance_riser');
+    audioManager.playSfx('gravity_warp');
+
+    // Three counter-rotating Moon Alchemy Circles (Outer Sky, Inner Sky, Ground Lock-on)
+    const makeCircle = (size: number, y: number, opacity: number) => {
+      const mat = new THREE.MeshBasicMaterial({
+        map: moonTex,
+        transparent: true,
+        opacity,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const mesh = this.trackVfx(new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat));
+      mesh.rotation.x = -Math.PI * 0.5;
+      mesh.position.set(endPos.x, y, endPos.z);
+      mesh.scale.setScalar(0.06);
+      return { mesh, mat };
+    };
+
+    const outerSky = makeCircle(5.6, 6.2, 0.95);
+    const innerSky = makeCircle(3.4, 5.85, 0.88);
+    const groundSeal = makeCircle(2.7, 0.04, 0.92);
+
+    // Three ascending golden-lunar resonance rings rising up into the orbital seal
+    const ascRings: THREE.Mesh[] = [];
+    for (let i = 0; i < 3; i++) {
+      const rMat = new THREE.MeshBasicMaterial({
+        color: i === 1 ? 0x9ee8ff : 0xffe488,
+        transparent: true,
+        opacity: 0.85,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const rMesh = this.trackVfx(new THREE.Mesh(new THREE.TorusGeometry(0.95 + i * 0.25, 0.032, 8, 36), rMat));
+      rMesh.rotation.x = Math.PI * 0.5;
+      rMesh.position.set(endPos.x, 0.1 + i * 0.2, endPos.z);
+      ascRings.push(rMesh);
+      gsap.to(rMesh.position, {
+        y: 5.85,
+        duration: (0.48 + i * 0.08) * durScale,
+        ease: 'power2.in',
+      });
+      gsap.to(rMat, {
+        opacity: 0,
+        duration: 0.55 * durScale,
+      });
+    }
+
+    await Promise.all([
+      gsap.to(outerSky.mesh.scale, { x: 1, y: 1, z: 1, duration: 0.45 * durScale, ease: 'back.out(1.4)' }),
+      gsap.to(innerSky.mesh.scale, { x: 1, y: 1, z: 1, duration: 0.48 * durScale, ease: 'back.out(1.6)' }),
+      gsap.to(groundSeal.mesh.scale, { x: 1, y: 1, z: 1, duration: 0.42 * durScale, ease: 'back.out(1.5)' }),
+      gsap.to(outerSky.mesh.rotation, { z: Math.PI * 1.4, duration: 1.35 * durScale, ease: 'none' }),
+      gsap.to(innerSky.mesh.rotation, { z: -Math.PI * 1.8, duration: 1.35 * durScale, ease: 'none' }),
+      gsap.to(groundSeal.mesh.rotation, { z: Math.PI * 1.1, duration: 1.35 * durScale, ease: 'none' }),
+      this.waitSkippable(0.55),
+    ]);
+
+    if (this.skipRequested) return;
+
+    // ORBITAL SKY LASER STRIKE DOWN ONTO DEFENDER!
+    audioManager.playSfx('beam_fire', 0.85);
+    audioManager.playSfx('ultimate_impact');
+    this.board.setSpeedLines(0.85);
+    this.board.setChromatic(0.85);
+    this.board.shake(0.45, 0.45);
+
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.98,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
     });
-    audioManager.playSfx('katana_shing', 0.85);
-    this.spawnSparks(endPos.clone().setY(0.65), 0xdcb448, 6);
-    await this.waitSkippable(0.14);
-    await gsap.to(attacker.root.position, { x: endPos.x, z: endPos.z, duration: 0.24 * durScale, ease: 'power3.in' });
-    this.spawnSlashArc(endPos.clone().setY(0.8), new THREE.Color(0xdcb448), 16);
+    const shellMat = new THREE.MeshBasicMaterial({
+      color: 0xffd966,
+      transparent: true,
+      opacity: 0.78,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    const coreBeam = this.trackVfx(new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 6.2, 16), coreMat));
+    coreBeam.position.set(endPos.x, 3.1, endPos.z);
+    coreBeam.scale.set(0.15, 1, 0.15);
+
+    const shellBeam = this.trackVfx(new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.78, 6.2, 20), shellMat));
+    shellBeam.position.set(endPos.x, 3.1, endPos.z);
+    shellBeam.scale.set(0.2, 1, 0.2);
+
+    this.spawnShockwave(endPos, new THREE.Color(0xffe488), 3.6);
+    this.spawnShockwave(endPos, new THREE.Color(0x9ee8ff), 2.5);
+    this.spawnSparks(endPos.clone().setY(0.7), 0xffe488, 12);
+
+    if (defender) {
+      defender.mat.uniforms.uHitFlash.value = 1;
+      gsap.to(defender.root.position, {
+        y: -0.18,
+        duration: 0.25 * durScale,
+        ease: 'power2.in',
+      });
+    }
+
+    await Promise.all([
+      gsap.to(coreBeam.scale, { x: 1.45, z: 1.45, duration: 0.16 * durScale, ease: 'expo.out' }),
+      gsap.to(shellBeam.scale, { x: 1.5, z: 1.5, duration: 0.18 * durScale, ease: 'expo.out' }),
+    ]);
+
+    await this.waitSkippable(0.28);
+
+    // Collapse beam & disperse lunar alchemy circles as King glides onto conquered throne
+    await Promise.all([
+      gsap.to(coreBeam.scale, { x: 0.01, z: 0.01, duration: 0.24 * durScale, ease: 'power2.in' }),
+      gsap.to(shellBeam.scale, { x: 0.01, z: 0.01, duration: 0.26 * durScale, ease: 'power2.in' }),
+      gsap.to(coreMat, { opacity: 0, duration: 0.24 * durScale }),
+      gsap.to(shellMat, { opacity: 0, duration: 0.26 * durScale }),
+      gsap.to(outerSky.mat, { opacity: 0, duration: 0.32 * durScale }),
+      gsap.to(innerSky.mat, { opacity: 0, duration: 0.32 * durScale }),
+      gsap.to(groundSeal.mat, { opacity: 0, duration: 0.32 * durScale }),
+      gsap.to(attacker.root.position, { x: endPos.x, z: endPos.z, duration: 0.34 * durScale, ease: 'power2.out' }),
+    ]);
+
+    this.board.setChromatic(0);
+    this.board.setSpeedLines(0);
+    this.board.vfxGroup.remove(coreBeam, shellBeam, outerSky.mesh, innerSky.mesh, groundSeal.mesh, ...ascRings);
   }
 
   // =========================================================================

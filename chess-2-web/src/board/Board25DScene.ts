@@ -202,7 +202,7 @@ const PIECE_BILLBOARD_FRAG = `
     }
 
     col = mix(col, vec3(1.0), clamp(uHitFlash, 0.0, 1.0));
-    if (a < 0.05) discard;
+    if (a < 0.08) discard;
     gl_FragColor = vec4(col, a);
   }
 `;
@@ -438,6 +438,8 @@ export class Board25DScene {
     }
 
     const tex = new THREE.CanvasTexture(cvs);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.92 });
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(8.7, 8.7), mat);
     plane.rotation.x = -Math.PI * 0.5;
@@ -448,15 +450,16 @@ export class Board25DScene {
     this.qualityPreset = preset;
     const baseDpr = window.devicePixelRatio || 1;
     if (preset === 'low') {
-      this.renderer.setPixelRatio(Math.min(baseDpr, 1.0));
+      this.renderer.setPixelRatio(Math.min(baseDpr, 1.5));
       this.bloomPass.enabled = false;
     } else if (preset === 'balanced') {
-      this.renderer.setPixelRatio(Math.min(baseDpr, 1.35));
+      this.renderer.setPixelRatio(Math.min(baseDpr, 2.0));
       this.bloomPass.enabled = this.bloomPass.strength > 0.01;
     } else {
-      this.renderer.setPixelRatio(Math.min(baseDpr, 1.85));
+      this.renderer.setPixelRatio(Math.min(baseDpr, 3.0));
       this.bloomPass.enabled = this.bloomPass.strength > 0.01;
     }
+    this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.onResize();
   }
 
@@ -480,6 +483,7 @@ export class Board25DScene {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.composer.setSize(w, h);
     if (!this.titleDemoOrbit && !this.heroOrbitTarget) {
       this.setOrientation(this.playerColor, false);
@@ -1402,7 +1406,25 @@ export class Board25DScene {
         h.quad.position.y = THREE.MathUtils.lerp(h.quad.position.y, ty, Math.min(1, dt * 14));
       }
 
-      this.composer.render();
+      const u = this.screenFxPass.uniforms;
+      const hasPostFx =
+        this.bloomPass.enabled ||
+        (u.uImpactFlash.value as number) > 0.001 ||
+        (u.uChromatic.value as number) > 0.001 ||
+        (u.uSpeedLines.value as number) > 0.001 ||
+        (u.uVignette.value as number) > 0.001 ||
+        (u.uBlackout.value as number) > 0.001 ||
+        (u.uCrimsonWash.value as number) > 0.001 ||
+        (u.uSepia.value as number) > 0.001 ||
+        (u.uSunsetGlow.value as number) > 0.001;
+
+      if (!hasPostFx) {
+        this.renderer.toneMapping = THREE.NoToneMapping;
+        this.renderer.render(this.scene, this.camera);
+      } else {
+        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        this.composer.render();
+      }
       this.camera.position.copy(savedPos);
     };
     requestAnimationFrame(tick);

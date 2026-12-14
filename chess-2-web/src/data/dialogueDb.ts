@@ -1119,6 +1119,309 @@ export function getBackRowShockedReaction(officerType: Exclude<PieceType, 'p'>):
   return makeLine(officerType, chosen[0], chosen[1]);
 }
 
+export interface VengeanceConversation {
+  dyingEn: string;
+  dyingJp: string;
+  reflection: MonologueLine;
+  confrontation: MonologueLine;
+  killerShun: MonologueLine;
+  avengerVow: MonologueLine;
+}
+
+export function getVengeanceConversation(
+  avengerType: PieceType,
+  allyType: PieceType,
+  killerType: PieceType,
+): VengeanceConversation {
+  const allyEn = PIECE_NAMES_EN[allyType];
+  const allyJp = PIECE_NAMES_JP[allyType];
+  const killerEn = PIECE_NAMES_EN[killerType];
+  const killerJp = PIECE_NAMES_JP[killerType];
+  const avengerEn = PIECE_NAMES_EN[avengerType];
+  const avengerJp = PIECE_NAMES_JP[avengerType];
+
+  const dyingByAlly: Record<PieceType, Array<[string, string]>> = {
+    p: [
+      [
+        `"Stay behind my shield a second longer… don’t look at the blood on my cloak. Keep walking forward… for both of us…"`,
+        `「あと一秒だけ背後に隠れてくれ……マントの血は見なくていい。俺の分まで、どうか前へ……」`,
+      ],
+      [
+        `"I only ever had one square at a time to give… spend it well, my friend. Don’t let my step go to waste…"`,
+        `「俺には一歩ずつしか進めない命しかなかった……無駄にしないでくれ、友よ……」`,
+      ],
+    ],
+    n: [
+      [
+        `"Sorry… my spurs cracked before I could clear the rank… Don’t hesitate when my shadow fades…!"`,
+        `「悪い……列を跳び越える前に鎧が砕けた……俺の影が消えても、迷うなよ……！」`,
+      ],
+      [
+        `"Take the blind spot I left wide open… ride faster than I ever could…"`,
+        `「俺がこじ開けた死角を貫け……俺よりずっと速く駆け抜けろ……」`,
+      ],
+    ],
+    b: [
+      [
+        `"The bell is already quiet… yet the long diagonal stays yours. Walk in daylight where I could not…"`,
+        `「鐘はもう止んだ……それでも長い斜線は貴方のものだ。私が届かなかった光の中を歩んでくれ……」`,
+      ],
+    ],
+    r: [
+      [
+        `"The gate is shattered… hold the line I died defending. Promise me you won’t let them pass…"`,
+        `「鉄門は砕けた……俺が命を懸けて守った戦線を頼む。奴らを通すなと約束してくれ……」`,
+      ],
+    ],
+    q: [
+      [
+        `"Do not weep for this broken crown… live—every single one of you is worth more than my throne…"`,
+        `「砕けた王冠のために泣かないで……生きて、貴方たち一人一人がこの玉座より尊いのだから……」`,
+      ],
+    ],
+    k: [
+      [
+        `"Hold your head high… the soul of this kingdom never belonged to my crown alone—it lives in you…"`,
+        `「顔を上げよ……この国の魂は王冠だけのものではない。お前たちの中に生きている……」`,
+      ],
+    ],
+  };
+
+  const reflectPools: Record<PieceType, Array<[string, string, string, string]>> = {
+    r: [
+      [
+        `I built this iron body to save everyone behind me—so why couldn’t I save our ${allyEn}?! Even a fortress breaks inside when the ones he swore to protect turn cold…`,
+        `背後の仲間を全員救うためにこの鉄壁を築いたんだ……それなのに、なぜ俺たちの${allyJp}を救えなかった！？ 護ると誓った者が冷たくなれば、要塞だって心が張り裂けるんだ……`,
+        'Iron Tears',
+        '鉄壁の慟哭',
+      ],
+      [
+        `Every soul I’ve ever sheltered weighs on this shield. Forgive me, fallen ${allyEn}… I cry for every single comrade I fail to reach in time.`,
+        `今まで護り抜いたすべての命がこの盾に乗っている。許してくれ、倒れた${allyJp}……俺は間に合わなかった仲間一人一人のために涙を流す。`,
+        'Guardian’s Sorrow',
+        '守護者の涙',
+      ],
+    ],
+    q: allyType === 'p'
+      ? [
+          [
+            `To the enemy you were "just a pawn"—but I love every single Pawn who marches under my banner! Every one of you gave everything for me… and I will tear the board apart for your name.`,
+            `敵には「ただの歩兵」に見えたのかもしれない――けれど私は、私の旗の下を歩む歩兵の一人一人を心から愛している！ 誰一人失われていい命などなかった……その名のために盤面を引き裂くわ。`,
+            'Empress of Every Pawn',
+            '万兵を愛す女王',
+          ],
+          [
+            `I remember every torn cloak, every bruised hand on the front rank. I loved that Pawn like my own heart—and now the one who snuffed that spark out answers to me.`,
+            `前線で擦り切れた外套も、傷だらけの手も全部覚えている。あの子を自分の心臓のように愛していたのに……その灯火を消した罪、今ここで償わせるわ。`,
+            'Beloved Vanguard',
+            '愛しき前衛へ',
+          ],
+        ]
+      : [
+          [
+            `Every single piece in my court—from our proud ${allyEn} to our smallest Pawn—carried my love into battle. Losing one tears half my soul clean out.`,
+            `誇るべき${allyJp}から最前線の歩兵まで、我が陣営のすべての駒は私の愛を背負って戦っていた。一人を失うだけで、私の魂は半分引き裂かれる。`,
+            'Heart of the Sovereign',
+            '玉座の愛情',
+          ],
+        ],
+    n: [
+      [
+        `I’m supposed to be the fastest piece on this board… why wasn’t I fast enough to help our ${allyEn}?! One blink slower, and now only dust is left in my arms…`,
+        `盤上で一番速いはずの俺が……なぜあの瞬間、${allyJp}を助けに行くほど速く跳べなかった！？ たった一瞬遅れただけで、腕の中に残ったのは灰だけだ……`,
+        'One Heartbeat Late',
+        '届かなかった疾風',
+      ],
+      [
+        `What good are lightning hooves if I’m never there when a friend calls for help? I swear on our ${allyEn}’s name—my blade will never arrive late again.`,
+        `友が助けを求めた瞬間に間に合わなきゃ、稲妻の脚など何の意味もない！ 倒れた${allyJp}の名に誓う――二度と遅れはしない！`,
+        'Regret of Steel',
+        '遅参の悔恨',
+      ],
+    ],
+    k: [
+      [
+        `They shed the blood of our loyal ${allyEn} beneath an empty sky… Hear me now—the heavens themselves remember every soul taken under my rule.`,
+        `空虚な空の下で、忠義の${allyJp}の血を流したな……聞くがいい――我が統治の下で奪われた命のすべてを、天そのものが記憶している。`,
+        'Sovereign Mourning',
+        '王の哀悼と勅命',
+      ],
+    ],
+    b: [
+      [
+        `Your prayer ended mid-breath, dear ${allyEn}. Keep your hand in mine a moment longer—I shall carry your final blessing straight through their shadow.`,
+        `貴方の祈りは息の途中で断たれてしまった、愛しき${allyJp}。あと少しだけ手を握っていて――その最期の祝福を、奴らの影ごと貫いてみせます。`,
+        'Unfinished Prayer',
+        '途切れた祈り',
+      ],
+    ],
+    p: [
+      [
+        `I’m still holding onto the promise we made when we crossed the third rank, ${allyEn}. Rest in peace—I’m taking back every step they stole from you.`,
+        `三段目を越えた時に交わした約束、今もずっと握りしめているぞ、${allyJp}。安らかに眠れ――お前から奪われた一歩を、俺が必ず取り返す。`,
+        'Promise Kept',
+        '誓いを継ぐ者',
+      ],
+    ],
+  };
+
+  const confrontPools: Record<PieceType, Array<[string, string]>> = {
+    r: [
+      [
+        `${killerEn}! Do you have any idea how many battles our ${allyEn} survived just to protect someone behind them?! Why did you cut them down like dust?!`,
+        `${killerJp}！ 俺たちの${allyJp}が誰かを護るために、どれだけの戦場を生き抜いてきたか知っているのか！？ なぜ塵みたいに斬り捨てた！！`,
+      ],
+    ],
+    q: [
+      [
+        `Look at me, ${killerEn}! You struck down the ${allyEn} I cherished—did you think a single life on my front line was worthless to the Queen?!`,
+        `私を見なさい、${killerJp}！ 私が心から愛した${allyJp}を奪ったわね――私の前線の命が一つでも軽いとでも思ったの！？`,
+      ],
+    ],
+    n: [
+      [
+        `Don’t move, ${killerEn}! I missed the leap to save our ${allyEn} by half a second… so tell me why I shouldn’t carve your armor open for taking their life!`,
+        `動くなよ、${killerJp}！ 俺は半秒の差で${allyJp}を助け損ねた……奴の命を奪ったお前をここで斬り裂かない理由があるなら言ってみろ！`,
+      ],
+    ],
+    k: [
+      [
+        `Answer to the sky, ${killerEn}! You murdered our ${allyEn} in cold blood—now look up and face the weight of the life you stole!`,
+        `天に答えよ、${killerJp}！ 我が${allyJp}を冷酷に討った罪――今こそ天を仰ぎ、奪った命の重みを受けるがいい！`,
+      ],
+    ],
+    b: [
+      [
+        `You severed a sacred life when you took our ${allyEn}, ${killerEn}. Do you feel nothing at all for the soul left cooling on this tile?!`,
+        `貴方は我らの${allyJp}という尊い命を断ったのだ、${killerJp}。このマスに冷たく横たわる魂を見て、何一つ感じないのか！？`,
+      ],
+    ],
+    p: [
+      [
+        `Hey, ${killerEn}!! Our ${allyEn} stood their ground for us until the very last heartbeat—why did you have to be the one to take their life?!`,
+        `おい、${killerJp}！！ 俺たちの${allyJp}は最後の鼓動まで仲間を護って立ち続けたんだ――どうして奴の命を奪いやがった！！`,
+      ],
+    ],
+  };
+
+  const shunByAvenger: Record<PieceType, Array<[string, string]>> = {
+    r: [
+      [
+        `Tch—spare me your sobbing, iron wall! A clumsy Rook crying over every soldier he "saves" only breaks faster when grief clouds his shield!`,
+        `チッ……鉄の塊が泣き言を垂れるな！ 仲間一人救えずにメソメソ泣く鈍重なルークなど、感傷で盾が鈍るのがオチだ！`,
+      ],
+      [
+        `Save everyone? What a laughable daydream, Rook! Your ${allyEn} died because your heavy fortress couldn’t protect anyone—go cry in the rubble!`,
+        `全員救うだと？ 笑わせる妄想だな、城塞！ お前の${allyJp}が死んだのは、その重すぎる盾が誰一人護れなかったからだ――瓦礫の中で泣いていろ！`,
+      ],
+    ],
+    q: [
+      [
+        `Ha! A Queen weeping over a disposable piece like a ${allyEn}? Weakness dressed in silk—on a real battlefield, sentiment is just dead weight!`,
+        `ハッ！ ${allyJp}程度の捨て駒ごときで女王が涙とはね！ 絹を纏った無能が――戦場で愛情などただの足枷に過ぎないんだよ！`,
+      ],
+      [
+        `Every pawn matters? Don’t make me laugh, Empress! I cut down your beloved ${allyEn} cleanly in one stroke, and now I’ll shatter your precious pride too!`,
+        `歩兵一人まで大切だと？ 笑わせるな、女王！ お前の愛しい${allyJp}とやらは一太刀で沈んだ――その甘い誇りごと今ここで砕いてやる！`,
+      ],
+    ],
+    n: [
+      [
+        `Then you should have ridden faster, slowpoke Knight! Crying "if only I were fast enough" won’t drag your ${allyEn} back from the grave—you’re pathetic!`,
+        `なら最初からもっと速く駆けてみせろ、遅漏の騎士！「間に合えば」と泣き言を言ったところで${allyJp}は戻ってこない――惨めだな！`,
+      ],
+      [
+        `Still blaming your own speed, Knight? You were too late to help your ${allyEn}, and you’re already out of breath standing in front of me!`,
+        `まだ自分の遅さを言い訳にするのか、騎士！ ${allyJp}を助けるにも遅すぎたお前が、俺の前で息を切らして何ができる！`,
+      ],
+    ],
+    k: [
+      [
+        `Keep your theatrical sermon, King! Your fallen ${allyEn} bled out while you watched from your gilded throne—nobody fears a cornered sovereign’s empty wrath!`,
+        `芝居じみた説教は結構だ、王様！ 金の玉座から眺めている間に${allyJp}は血を流して消えた――追い詰められた王の怒りなど誰も恐れぬ！`,
+      ],
+    ],
+    b: [
+      [
+        `Keep your hollow prayers to yourself, Cantor! Words never stopped a blade from claiming your ${allyEn}, and they won’t save you now!`,
+        `空虚な祈りは胸にしまっておけ、詠唱者！ 言葉ひとつで${allyJp}を斬る刃が止まったか？ 今のお前も救えはしない！`,
+      ],
+    ],
+    p: [
+      [
+        `Quit whining over spilled ashes, stray Pawn! Your ${allyEn} couldn’t survive one exchange with me—and neither will a weakling clinging to old promises!`,
+        `灰になった仲間のことで喚くな、端役の歩兵！ ${allyJp}は一合すら耐えられなかった――古い約束にしがみつく弱兵も同じ末路だ！`,
+      ],
+    ],
+  };
+
+  const vowPools: Record<PieceType, Array<[string, string, string, string]>> = {
+    r: [
+      [
+        `Mock my tears all you want, ${killerEn}!! Every ally I swore to save beats inside this armor—feel the weight of all their lives crashing through you!!`,
+        `この涙を笑いたければ笑え、${killerJp}！！ 護ると誓ったすべての仲間の想いがこの鎧に宿っている――全員分の命の重みごと叩き潰してやる！！`,
+        'Bastion of Tears',
+        '慟哭の鉄壁',
+      ],
+    ],
+    q: [
+      [
+        `Call love weakness once more and you won’t even leave ash behind, ${killerEn}!! Because I loved every single Pawn, their blades all strike through me right now!!`,
+        `愛を弱さと呼んだその口ごと灰にしてやる、${killerJp}！！ 一人一人の歩兵を愛したからこそ、全員の刃が今この私に宿っているのよ！！`,
+        'Empress’s Wrath',
+        '慈愛と逆鱗の女王',
+      ],
+    ],
+    n: [
+      [
+        `Watch my hooves burn the board, ${killerEn}!! I wasn’t fast enough to save them—so I’ll surpass my own speed right now and cut you down before you blink!!`,
+        `この蹄が盤面を焦がす様を見ろ、${killerJp}！！ あの時助けられなかった分まで、今の俺は自分の限界を超えて瞬きすら許さずお前を斬る！！`,
+        'Beyond Speed',
+        '後悔を断つ疾風',
+      ],
+    ],
+    k: [
+      [
+        `Laugh while you still stand on this board, ${killerEn}… Look above you. By every soul our ${allyEn} died defending—I summon **DIVINE JUDGEMENT**!!`,
+        `この盤上に立っていられる今のうちに笑っておけ、${killerJp}……頭上を見よ。${allyJp}が護り散ったすべての魂に懸けて——**神罰（ディヴァイン・ジャッジメント）**を下す！！`,
+        'DIVINE JUDGEMENT',
+        '神罰・天穹裁定',
+      ],
+    ],
+    b: [
+      [
+        `Then let heaven’s cold light answer your scorn, ${killerEn}!! Every fallen soul lights this diagonal straight to your heart!!`,
+        `ならばその侮蔑に冷厳なる天の光で応えよう、${killerJp}！！ 散ったすべての魂がこの斜線からお前の心臓を射抜く！！`,
+        'Sanctified Requiem',
+        '鎮魂の聖光',
+      ],
+    ],
+    p: [
+      [
+        `Don’t you ever insult my fallen friend again, ${killerEn}!! I promised ${allyEn} I’d never back down—here comes everything we had!!`,
+        `二度と俺の仲間を侮辱するな、${killerJp}！！ ${allyJp}に絶対に引かないと誓ったんだ――俺たちの全てを喰らえ！！`,
+        'Avenging Vanguard',
+        '復讐の前衛',
+      ],
+    ],
+  };
+
+  const chosenDying = pickFresh(`vdye_${allyType}`, dyingByAlly[allyType]);
+  const chosenReflect = pickFresh(`vreflect_${avengerType}_${allyType}`, reflectPools[avengerType]);
+  const chosenConfront = pickFresh(`vconfront_${avengerType}`, confrontPools[avengerType]);
+  const chosenShun = pickFresh(`vshun_${killerType}_${avengerType}`, shunByAvenger[avengerType]);
+  const chosenVow = pickFresh(`vvow_${avengerType}`, vowPools[avengerType]);
+
+  return {
+    dyingEn: chosenDying[0],
+    dyingJp: chosenDying[1],
+    reflection: makeLine(avengerType, chosenReflect[0], chosenReflect[1], chosenReflect[2], chosenReflect[3]),
+    confrontation: makeLine(avengerType, chosenConfront[0], chosenConfront[1], `${avengerEn} Confronts`, `${avengerJp}の詰問`),
+    killerShun: makeLine(killerType, chosenShun[0], chosenShun[1], `${killerEn}’s Scorn`, `${killerJp}の冷笑`),
+    avengerVow: makeLine(avengerType, chosenVow[0], chosenVow[1], chosenVow[2], chosenVow[3]),
+  };
+}
+
 export function getSunsetAscensionScript(fallenAllies: PieceType[]): AscensionScript {
   const uniqueFallback: PieceType[] = fallenAllies.length > 0 ? fallenAllies : ['p', 'n', 'b', 'r'];
   const pickAt = (idx: number, def: PieceType) => uniqueFallback[idx] ?? def;
