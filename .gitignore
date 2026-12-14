@@ -1,0 +1,10 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# Web & Android APK build artifacts
+chess-2-web/node_modules/
+chess-2-web/dist/
+chess-2-web/android-apk/build/
+chess-2-web/android-apk/debug.keystore
+releases/
