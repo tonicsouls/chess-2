@@ -4,6 +4,7 @@ import type { MonologueLine, NarratorLine } from '../data/dialogueDb';
 import { GAMBIT_BOOK_ENTRIES, getGambitEntry } from '../data/gambitBookDb';
 import { settingsStore } from '../state/settings';
 import { APP_DATE_VCODE } from '../version';
+import type { HostMode, RoomStateSnapshot } from '../net/RoomHostManager';
 import {
   PIECE_NAMES_EN,
   PIECE_NAMES_JP,
@@ -30,6 +31,10 @@ export interface UIHooks {
   onPromotionChosen: (move: Move) => void;
   onModalToggle: (open: boolean) => void;
   onTitleVisibilityChanged?: (visible: boolean) => void;
+  onHostRoom?: (mode: HostMode) => void;
+  onJoinRoom?: (code: string, role: 'player' | 'spectator') => void;
+  onLeaveRoom?: () => void;
+  onStartHostedMatch?: () => void;
 }
 
 export class UIManager {
@@ -49,6 +54,7 @@ export class UIManager {
   private bookBtn!: HTMLButtonElement;
   private settingsBtn!: HTMLButtonElement;
   private menuBtn!: HTMLButtonElement;
+  private roomHudBadge!: HTMLButtonElement;
   private unlockToast!: HTMLElement;
 
   // Modals
@@ -57,8 +63,26 @@ export class UIManager {
   private intelSlider!: HTMLInputElement;
   private intelValLbl!: HTMLElement;
   private startBtn!: HTMLButtonElement;
+  private roomsBtn!: HTMLButtonElement;
   private titleBookBtn!: HTMLButtonElement;
   private titleSettingsBtn!: HTMLButtonElement;
+
+  private roomModal!: HTMLElement;
+  private roomCloseBtn!: HTMLButtonElement;
+  private hostModePvpBtn!: HTMLButtonElement;
+  private hostModeCpuBtn!: HTMLButtonElement;
+  private hostCreateBtn!: HTMLButtonElement;
+  private roomActiveBox!: HTMLElement;
+  private roomCodeDisplay!: HTMLElement;
+  private roomPeersLbl!: HTMLElement;
+  private roomCopyBtn!: HTMLButtonElement;
+  private roomStartBtn!: HTMLButtonElement;
+  private roomLeaveBtn!: HTMLButtonElement;
+  private roomCodeInput!: HTMLInputElement;
+  private roomJoinBtn!: HTMLButtonElement;
+  private roomWatchBtn!: HTMLButtonElement;
+  private roomStatusLbl!: HTMLElement;
+  private selectedHostMode: HostMode = 'pvp';
 
   private settingsModal!: HTMLElement;
   private skinButtons: Partial<Record<PieceSkin, HTMLButtonElement>> = {};
@@ -128,6 +152,7 @@ export class UIManager {
           <button class="btn" id="undo-btn">UNDO</button>
           <button class="btn" id="book-btn">PLAYBOOK</button>
           <button class="btn" id="settings-btn">SETTINGS</button>
+          <button class="btn btn-accent hidden" id="room-hud-badge"></button>
           <button class="btn" id="menu-btn">MENU</button>
         </div>
       </div>
@@ -153,7 +178,48 @@ export class UIManager {
             <button class="btn" id="title-book-btn"></button>
             <button class="btn" id="title-settings-btn"></button>
           </div>
+          <button class="btn btn-accent" id="rooms-btn">MULTIPLAYER / SPECTATE</button>
           <button class="btn btn-primary" id="start-btn"></button>
+        </div>
+      </div>
+
+      <!-- Multiplayer & Spectate Rooms Modal -->
+      <div class="modal-backdrop interactive hidden" id="room-modal">
+        <div class="card">
+          <div class="setting-header">
+            <h2 style="margin:0;color:var(--gold);font-size:20px">LOCAL HOST / SPECTATE</h2>
+            <button class="btn" id="room-close-btn">CLOSE</button>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-header"><span style="color:var(--cyan)">HOST A ROOM ON THIS DEVICE</span></div>
+            <div class="grid-2">
+              <button class="btn btn-accent" id="host-mode-pvp">Play vs Guest</button>
+              <button class="btn" id="host-mode-cpu">CPU Battle (Watch)</button>
+            </div>
+            <button class="btn btn-primary" id="host-create-btn">CREATE & HOST ROOM</button>
+          </div>
+
+          <div class="room-active-box hidden" id="room-active-box">
+            <div class="room-code-big" id="room-code-display">----</div>
+            <div class="room-peers-lbl" id="room-peers-lbl">Waiting for players or spectators...</div>
+            <div class="grid-2">
+              <button class="btn" id="room-copy-btn">COPY CODE / LINK</button>
+              <button class="btn" id="room-leave-btn">LEAVE ROOM</button>
+            </div>
+            <button class="btn btn-primary hidden" id="room-start-btn">START HOSTED BATTLE</button>
+          </div>
+
+          <div class="setting-row" style="border-top:1px solid rgba(255,255,255,0.12);padding-top:12px">
+            <div class="setting-header"><span style="color:var(--cyan)">JOIN OR SPECTATE BY CODE</span></div>
+            <input type="text" maxlength="6" placeholder="ENTER ROOM CODE (e.g. K7M9)" class="room-code-input" id="room-code-input" />
+            <div class="grid-2">
+              <button class="btn" id="room-join-btn">JOIN AS OPPONENT</button>
+              <button class="btn btn-accent" id="room-watch-btn">SPECTATE BATTLE</button>
+            </div>
+          </div>
+
+          <div class="room-status-lbl" id="room-status-lbl">No active room. Auto-join enabled (no host approval needed).</div>
         </div>
       </div>
 
@@ -262,6 +328,7 @@ export class UIManager {
     this.bookBtn = q('book-btn');
     this.settingsBtn = q('settings-btn');
     this.menuBtn = q('menu-btn');
+    this.roomHudBadge = q('room-hud-badge');
     this.unlockToast = q('unlock-toast');
 
     this.titleModal = q('title-modal');
@@ -269,8 +336,25 @@ export class UIManager {
     this.intelSlider = q('intel-slider');
     this.intelValLbl = q('intel-val-lbl');
     this.startBtn = q('start-btn');
+    this.roomsBtn = q('rooms-btn');
     this.titleBookBtn = q('title-book-btn');
     this.titleSettingsBtn = q('title-settings-btn');
+
+    this.roomModal = q('room-modal');
+    this.roomCloseBtn = q('room-close-btn');
+    this.hostModePvpBtn = q('host-mode-pvp');
+    this.hostModeCpuBtn = q('host-mode-cpu');
+    this.hostCreateBtn = q('host-create-btn');
+    this.roomActiveBox = q('room-active-box');
+    this.roomCodeDisplay = q('room-code-display');
+    this.roomPeersLbl = q('room-peers-lbl');
+    this.roomCopyBtn = q('room-copy-btn');
+    this.roomStartBtn = q('room-start-btn');
+    this.roomLeaveBtn = q('room-leave-btn');
+    this.roomCodeInput = q('room-code-input');
+    this.roomJoinBtn = q('room-join-btn');
+    this.roomWatchBtn = q('room-watch-btn');
+    this.roomStatusLbl = q('room-status-lbl');
 
     this.settingsModal = q('settings-modal');
     this.skinButtons = {
@@ -343,6 +427,51 @@ export class UIManager {
     this.bookBtn.onclick = () => this.openPlaybook();
     this.titleSettingsBtn.onclick = () => this.openSettings();
     this.settingsBtn.onclick = () => this.openSettings();
+    this.roomsBtn.onclick = () => this.openRoomModal();
+    this.roomHudBadge.onclick = () => this.openRoomModal();
+    this.roomCloseBtn.onclick = () => this.closeRoomModal();
+    this.hostModePvpBtn.onclick = () => {
+      this.selectedHostMode = 'pvp';
+      this.hostModePvpBtn.classList.add('btn-accent');
+      this.hostModeCpuBtn.classList.remove('btn-accent');
+    };
+    this.hostModeCpuBtn.onclick = () => {
+      this.selectedHostMode = 'spectate_cpu';
+      this.hostModeCpuBtn.classList.add('btn-accent');
+      this.hostModePvpBtn.classList.remove('btn-accent');
+    };
+    this.hostCreateBtn.onclick = () => {
+      audioManager.unlock();
+      this.hooks.onHostRoom?.(this.selectedHostMode);
+    };
+    this.roomJoinBtn.onclick = () => {
+      audioManager.unlock();
+      this.hooks.onJoinRoom?.(this.roomCodeInput.value, 'player');
+    };
+    this.roomWatchBtn.onclick = () => {
+      audioManager.unlock();
+      this.hooks.onJoinRoom?.(this.roomCodeInput.value, 'spectator');
+    };
+    this.roomLeaveBtn.onclick = () => {
+      this.hooks.onLeaveRoom?.();
+    };
+    this.roomStartBtn.onclick = () => {
+      audioManager.unlock();
+      this.closeRoomModal();
+      this.showTitle(false);
+      this.hooks.onStartHostedMatch?.();
+    };
+    this.roomCopyBtn.onclick = () => {
+      const code = this.roomCodeDisplay.textContent?.trim() ?? '';
+      if (!code || code === '----') return;
+      const base = window.location.origin + window.location.pathname;
+      const shareUrl = window.location.protocol === 'file:' ? code : `${base}?room=${code}`;
+      void navigator.clipboard?.writeText(shareUrl).catch(() => {});
+      this.roomCopyBtn.textContent = 'COPIED!';
+      window.setTimeout(() => {
+        this.roomCopyBtn.textContent = 'COPY CODE / LINK';
+      }, 1500);
+    };
     this.undoBtn.onclick = () => this.hooks.onUndo();
     this.menuBtn.onclick = () => this.hooks.onMenu();
 
@@ -409,6 +538,57 @@ export class UIManager {
     this.hooks.onModalToggle(true);
     this.rebuildPlaybook();
     this.playbookModal.classList.remove('hidden');
+  }
+
+  public openRoomModal(prefillCode?: string): void {
+    if (prefillCode) {
+      this.roomCodeInput.value = prefillCode.toUpperCase();
+    }
+    this.hooks.onModalToggle(true);
+    this.roomModal.classList.remove('hidden');
+  }
+
+  public closeRoomModal(): void {
+    this.roomModal.classList.add('hidden');
+    this.hooks.onModalToggle(false);
+  }
+
+  public updateRoomState(state: RoomStateSnapshot): void {
+    const inRoom = state.role !== 'none' && Boolean(state.roomCode);
+    this.roomActiveBox.classList.toggle('hidden', !inRoom);
+    this.roomStartBtn.classList.toggle('hidden', state.role !== 'host');
+
+    if (inRoom) {
+      this.roomCodeDisplay.textContent = state.roomCode;
+      const roleTag =
+        state.role === 'host'
+          ? state.hostMode === 'spectate_cpu'
+            ? `HOST CPU · ${state.roomCode}`
+            : `HOST · ${state.roomCode}`
+          : state.role === 'opponent'
+            ? `VS · ${state.roomCode}`
+            : `WATCH · ${state.roomCode}`;
+      this.roomHudBadge.textContent = `${roleTag} (👁 ${state.spectatorCount})`;
+      this.roomHudBadge.classList.remove('hidden');
+
+      const oppText =
+        state.hostMode === 'spectate_cpu'
+          ? 'CPU vs CPU Showcase'
+          : state.opponentConnected
+            ? 'Opponent: Connected'
+            : 'Opponent: Waiting';
+      this.roomPeersLbl.textContent = `${oppText}  |  Spectators watching: ${state.spectatorCount}`;
+    } else {
+      this.roomHudBadge.classList.add('hidden');
+      this.roomCodeDisplay.textContent = '----';
+      this.roomPeersLbl.textContent = '';
+    }
+
+    if (state.statusText) {
+      this.roomStatusLbl.textContent = state.statusText;
+    } else if (!inRoom) {
+      this.roomStatusLbl.textContent = 'No active room. Auto-join enabled (no host approval needed).';
+    }
   }
 
   public updateHud(turn: ColorSide, tension: number, lastSan: string, statusText = '', materialDiff = 0): void {

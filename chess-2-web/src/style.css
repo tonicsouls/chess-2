@@ -352,6 +352,46 @@ body,
   color: #e6dfd0;
 }
 
+.room-active-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(12, 22, 36, 0.85);
+  border: 1.5px solid rgba(72, 220, 255, 0.65);
+  text-align: center;
+}
+
+.room-code-big {
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: 0.24em;
+  color: var(--gold);
+}
+
+.room-peers-lbl,
+.room-status-lbl {
+  font-size: 13px;
+  font-weight: 700;
+  color: #cfd8ea;
+  text-align: center;
+}
+
+.room-code-input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(212, 178, 92, 0.6);
+  background: rgba(8, 10, 16, 0.95);
+  color: #fff6dc;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
 .intel-slider {
   width: 100%;
   accent-color: var(--gold);

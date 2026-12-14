@@ -8,8 +8,14 @@ import { ChoreographyRunner } from './cinematics/ChoreographyRunner';
 import { resetDialogueHistory } from './data/dialogueDb';
 import { settingsStore } from './state/settings';
 import { UIManager } from './ui/UIManager';
-import { PIECE_VALUES, type PieceType } from './types/chess';
+import { PIECE_VALUES, type ColorSide, type PieceType } from './types/chess';
 import { chooseMoveForAge } from './ai/aiEngine';
+import {
+  RoomHostManager,
+  type CompactMoveRecord,
+  type HostMode,
+  type MovePayload,
+} from './net/RoomHostManager';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const uiRoot = document.getElementById('ui-root') as HTMLElement;
@@ -76,6 +82,10 @@ function requestAiMove(
 let board!: Board25DScene;
 let ui!: UIManager;
 let choreography!: ChoreographyRunner;
+let room!: RoomHostManager;
+let roomMoveHistory: CompactMoveRecord[] = [];
+const remoteMoveQueue: MovePayload[] = [];
+let drainingRemoteMoves = false;
 
 function pickSmartDemoMove(fen: string): Move | null {
   const c = new Chess(fen);
@@ -196,12 +206,25 @@ ui = new UIManager(uiRoot, {
     audioManager.setBgmDucked(false);
     ui.showTitle(true);
   },
+  onHostRoom: (mode: HostMode) => {
+    const hostColor = settingsStore.get().playerColor;
+    room.hostRoom(hostColor, mode);
+  },
+  onJoinRoom: (code: string, role: 'player' | 'spectator') => {
+    room.joinRoom(code, role);
+  },
+  onLeaveRoom: () => {
+    room.leaveRoom();
+  },
+  onStartHostedMatch: () => {
+    startNewMatch();
+  },
   onSkipCutscene: () => choreography.requestSkip(),
   onPromotionChosen: (mv) => void handlePlayerMove(mv),
   onModalToggle: (open) => {
     if (open) {
       board.inputEnabled = false;
-    } else if (matchActive && !busy && engine.getTurn() === settingsStore.get().playerColor) {
+    } else if (matchActive && !busy && canLocalPlayerMove()) {
       board.inputEnabled = true;
     }
   },
@@ -224,23 +247,160 @@ choreography = new ChoreographyRunner(board, {
   hideDialogue: () => ui.hideDialogue(),
 });
 
+function getLocalBoardOrientation(): ColorSide {
+  if (room.role === 'opponent' || room.role === 'host') return room.myColor;
+  if (room.role === 'spectator') return room.hostColor;
+  return settingsStore.get().playerColor;
+}
+
+function canLocalPlayerMove(): boolean {
+  if (!matchActive || busy) return false;
+  if (room.role === 'spectator') return false;
+  if (room.role === 'host' && room.hostMode === 'spectate_cpu') return false;
+  if (room.role === 'host' || room.role === 'opponent') {
+    return engine.getTurn() === room.myColor;
+  }
+  return engine.getTurn() === settingsStore.get().playerColor;
+}
+
+function syncBoardForRemoteState(history: CompactMoveRecord[], hostColor: ColorSide): void {
+  stopTitleDemo();
+  choreography.requestSkip();
+  choreography.resetMatchCounters();
+  resetDialogueHistory();
+  remoteMoveQueue.length = 0;
+  drainingRemoteMoves = false;
+  board.setArenaMood('neutral');
+  board.clearCheckmateVectors();
+  engine.reset();
+  roomMoveHistory = [...history];
+
+  for (const m of history) {
+    engine.applyMove(m.from, m.to, m.promotion);
+  }
+
+  const orient = room.role === 'opponent' ? room.myColor : hostColor;
+  board.setOrientation(orient, true);
+  board.syncFromPieces(
+    engine.getVisualPieces(),
+    engine.getTension(),
+    engine.isDesperate('w'),
+    engine.isDesperate('b'),
+    true,
+  );
+  matchActive = true;
+  busy = false;
+  ui.showTitle(false);
+  ui.closeRoomModal();
+  const lastSan = engine.getSanHistory().at(-1) ?? '';
+  const banner =
+    room.role === 'spectator'
+      ? `SPECTATING ROOM ${room.roomCode}`
+      : canLocalPlayerMove()
+        ? `YOUR TURN (${room.myColor === 'w' ? 'WHITE' : 'BLACK'})`
+        : `WAITING FOR OPPONENT...`;
+  ui.updateHud(engine.getTurn(), engine.getTension(), lastSan, banner, engine.getMaterialDiff());
+  board.inputEnabled = canLocalPlayerMove();
+}
+
+async function drainRemoteMoveQueue(): Promise<void> {
+  if (drainingRemoteMoves) return;
+  drainingRemoteMoves = true;
+  try {
+    while (remoteMoveQueue.length > 0) {
+      const next = remoteMoveQueue.shift()!;
+      if (!matchActive) break;
+      await executeTurnMove(next.from, next.to, next.promotion);
+    }
+  } finally {
+    drainingRemoteMoves = false;
+  }
+}
+
+room = new RoomHostManager({
+  onStatusChanged: (state) => {
+    ui.updateRoomState(state);
+  },
+  getWelcomePayload: (assignedRole, assignedColor) => ({
+    type: 'welcome',
+    roomCode: room.roomCode,
+    hostColor: room.hostColor,
+    hostMode: room.hostMode,
+    assignedRole,
+    assignedColor,
+    matchActive,
+    moveHistory: [...roomMoveHistory],
+    opponentConnected: room.getSnapshot().opponentConnected,
+    spectatorCount: room.getSnapshot().spectatorCount,
+  }),
+  onRemoteWelcome: (msg) => {
+    if (msg.matchActive || msg.moveHistory.length > 0) {
+      syncBoardForRemoteState(msg.moveHistory, msg.hostColor);
+    } else {
+      ui.updateRoomState(room.getSnapshot());
+    }
+  },
+  onRemoteStartMatch: (msg) => {
+    syncBoardForRemoteState([], msg.hostColor);
+  },
+  onRemoteMove: (msg) => {
+    if (!matchActive) {
+      syncBoardForRemoteState([], room.hostColor);
+    }
+    remoteMoveQueue.push(msg);
+    void drainRemoteMoveQueue();
+  },
+  onRemoteMoveRequest: (msg) => {
+    if (room.role !== 'host' || !matchActive || busy || room.hostMode !== 'pvp') return;
+    const expectedTurn = room.hostColor === 'w' ? 'b' : 'w';
+    if (engine.getTurn() !== expectedTurn) return;
+    void executeTurnMove(msg.from, msg.to, msg.promotion);
+  },
+  onRemoteUndo: (msg) => {
+    syncBoardForRemoteState(msg.moveHistory, room.hostColor);
+  },
+});
+
 function startNewMatch(): void {
   stopTitleDemo();
   choreography.requestSkip();
   choreography.resetMatchCounters();
   resetDialogueHistory();
+  remoteMoveQueue.length = 0;
+  drainingRemoteMoves = false;
   board.setArenaMood('neutral');
   board.clearCheckmateVectors();
   audioManager.playOpeningBgm(false);
   audioManager.setBgmDucked(true);
   engine.reset();
+  roomMoveHistory = [];
 
-  const pColor = settingsStore.get().playerColor;
+  const pColor = getLocalBoardOrientation();
   board.setOrientation(pColor, true);
   board.syncFromPieces(engine.getVisualPieces(), engine.getTension(), false, false, true);
   matchActive = true;
   busy = false;
   ui.updateHud(engine.getTurn(), engine.getTension(), '', '', 0);
+
+  if (room.role === 'host') {
+    room.broadcastStartMatch(room.hostColor, room.hostMode);
+    if (room.hostMode === 'spectate_cpu') {
+      board.inputEnabled = false;
+      void triggerCpuTurn();
+      return;
+    }
+    board.inputEnabled = canLocalPlayerMove();
+    if (!board.inputEnabled) {
+      ui.updateHud(
+        engine.getTurn(),
+        engine.getTension(),
+        '',
+        `Room ${room.roomCode}: Waiting for opponent...`,
+        0,
+      );
+    }
+    return;
+  }
 
   if (engine.getTurn() !== pColor) {
     board.inputEnabled = false;
@@ -252,16 +412,29 @@ function startNewMatch(): void {
 
 async function handlePlayerMove(mv: Move): Promise<void> {
   if (!matchActive || busy) return;
+  if (room.role === 'spectator') return;
+  if (room.role === 'opponent') {
+    if (!canLocalPlayerMove()) return;
+    board.inputEnabled = false;
+    board.clearSelection();
+    room.sendMoveRequest(mv.from, mv.to, mv.promotion as PieceType | undefined);
+    return;
+  }
   engine.saveSnapshot();
   await executeTurnMove(mv.from, mv.to, mv.promotion as PieceType | undefined);
 }
 
 function handleUndo(): void {
   if (!matchActive || busy || !engine.canUndo()) return;
+  if (room.role === 'opponent' || room.role === 'spectator') return;
   choreography.requestSkip();
   board.setArenaMood('neutral');
   board.clearCheckmateVectors();
   engine.undo();
+  if (roomMoveHistory.length > 0) roomMoveHistory.pop();
+  if (room.role === 'host') {
+    room.broadcastUndo(roomMoveHistory);
+  }
   board.syncFromPieces(
     engine.getVisualPieces(),
     engine.getTension(),
@@ -276,7 +449,7 @@ function handleUndo(): void {
     settingsStore.pickText('Turn undone.', '一手戻しました。'),
     engine.getMaterialDiff(),
   );
-  board.inputEnabled = engine.getTurn() === settingsStore.get().playerColor;
+  board.inputEnabled = canLocalPlayerMove();
 }
 
 async function executeTurnMove(from: Square, to: Square, promotion?: PieceType): Promise<void> {
@@ -287,8 +460,13 @@ async function executeTurnMove(from: Square, to: Square, promotion?: PieceType):
   const ctx = engine.applyMove(from, to, promotion);
   if (!ctx) {
     busy = false;
-    board.inputEnabled = true;
+    board.inputEnabled = canLocalPlayerMove();
     return;
+  }
+
+  roomMoveHistory.push({ from, to, promotion });
+  if (room.role === 'host') {
+    room.broadcastMove(from, to, promotion);
   }
 
   let badge = '';
@@ -307,11 +485,17 @@ async function executeTurnMove(from: Square, to: Square, promotion?: PieceType):
   if (ctx.isCheckmate) {
     matchActive = false;
     busy = false;
-    const playerWon = ctx.move.color === settingsStore.get().playerColor;
-    if (playerWon) {
-      ui.showMatchEnd('CHECKMATE', '詰み — 勝利', 'Victory! You conquered the board.', '勝利！盤上を制圧した。');
+    if (room.role === 'spectator' || (room.role === 'host' && room.hostMode === 'spectate_cpu')) {
+      const winner = ctx.move.color === 'w' ? 'WHITE' : 'BLACK';
+      ui.showMatchEnd('CHECKMATE', '詰み', `${winner} wins the battle!`, `${winner} の勝利！`);
     } else {
-      ui.showMatchEnd('CHECKMATE', '詰み — 敗北', 'Defeat. The CPU sealed your King.', '敗北。CPUに王を封じられた。');
+      const mySide = getLocalBoardOrientation();
+      const playerWon = ctx.move.color === mySide;
+      if (playerWon) {
+        ui.showMatchEnd('CHECKMATE', '詰み — 勝利', 'Victory! You conquered the board.', '勝利！盤上を制圧した。');
+      } else {
+        ui.showMatchEnd('CHECKMATE', '詰み — 敗北', 'Defeat. Your King was sealed.', '敗北。王を封じられた。');
+      }
     }
     return;
   }
@@ -324,10 +508,16 @@ async function executeTurnMove(from: Square, to: Square, promotion?: PieceType):
   }
 
   busy = false;
-  if (engine.getTurn() !== settingsStore.get().playerColor) {
+  if (room.role === 'none') {
+    if (engine.getTurn() !== settingsStore.get().playerColor) {
+      await triggerCpuTurn();
+    } else {
+      board.inputEnabled = true;
+    }
+  } else if (room.role === 'host' && room.hostMode === 'spectate_cpu') {
     await triggerCpuTurn();
   } else {
-    board.inputEnabled = true;
+    board.inputEnabled = canLocalPlayerMove();
   }
 }
 
@@ -353,3 +543,8 @@ async function triggerCpuTurn(): Promise<void> {
 // Initial boot: show Title Screen over live panning CPU-vs-CPU regular chess match!
 board.inputEnabled = false;
 ui.showTitle(true);
+
+const urlRoom = new URLSearchParams(window.location.search).get('room');
+if (urlRoom && urlRoom.trim().length >= 4) {
+  ui.openRoomModal(urlRoom.trim().toUpperCase());
+}
