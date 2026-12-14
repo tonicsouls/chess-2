@@ -133,6 +133,8 @@ const PIECE_BILLBOARD_FRAG = `
   uniform float uDissolve;
   uniform vec3 uDissolveColor;
   uniform float uSkinMode; // 0=normal, 1=manga_ink, 2=cursed_crystal
+  uniform float uRimBoost; // 0=off (neutral classic), >0=crisp silhouette rim separation during animations
+  uniform vec3 uRimColor;
   varying vec2 vUv;
 
   float hash21(vec2 p) {
@@ -151,6 +153,25 @@ const PIECE_BILLBOARD_FRAG = `
       col = vec3(step(0.45, lum));
     } else if (uSkinMode >= 1.5) {
       col = mix(col, uAuraColor * 1.1, 0.35);
+    }
+
+    // Crisp silhouette rim-separation shader during combat animations so Black pieces never blend into dark backgrounds
+    if (uRimBoost > 0.01) {
+      float rx = 0.016;
+      float nb = 0.0;
+      nb += texture2D(uMap, vUv + vec2(rx, 0.0)).a;
+      nb += texture2D(uMap, vUv - vec2(rx, 0.0)).a;
+      nb += texture2D(uMap, vUv + vec2(0.0, rx)).a;
+      nb += texture2D(uMap, vUv - vec2(0.0, rx)).a;
+      nb += texture2D(uMap, vUv + vec2(rx * 0.7, rx * 0.7)).a;
+      nb += texture2D(uMap, vUv + vec2(-rx * 0.7, rx * 0.7)).a;
+      nb += texture2D(uMap, vUv + vec2(rx * 0.7, -rx * 0.7)).a;
+      nb += texture2D(uMap, vUv + vec2(-rx * 0.7, -rx * 0.7)).a;
+      float rimEdge = clamp(nb * 0.25 - tex.a, 0.0, 1.0);
+      float innerRim = clamp(tex.a - (nb / 8.0), 0.0, 1.0) * 2.2;
+      col = mix(col, uRimColor, clamp(innerRim * uRimBoost * 0.65, 0.0, 0.85) * tex.a);
+      col += uRimColor * rimEdge * uRimBoost;
+      a = max(a, rimEdge * clamp(uRimBoost * 0.92, 0.0, 0.96) * uAlpha);
     }
 
     // Subtle rim aura ONLY when explicitly turned on (classic neutral pieces have 0.0!)
@@ -269,7 +290,7 @@ export class Board25DScene {
   private keyLight!: THREE.DirectionalLight;
   private rimLight!: THREE.DirectionalLight;
   private duelSpot!: THREE.SpotLight;
-  private targetBgColor = new THREE.Color(0x121620);
+  private targetBgColor = new THREE.Color(0x1c2333);
   private titleDemoOrbit = false;
   private titleOrbitAngle = 0.25;
   private heroOrbitTarget: THREE.Vector3 | null = null;
@@ -311,7 +332,7 @@ export class Board25DScene {
     prewarmAllSpriteTextures();
     this.callbacks = callbacks;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x121620);
+    this.scene.background = new THREE.Color(0x1c2333);
 
     this.camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 100);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -723,26 +744,26 @@ export class Board25DScene {
 
     switch (mood) {
       case 'duel':
-        this.targetBgColor.setHex(0x040508);
-        this.hemiLight.intensity = 0.45;
-        this.keyLight.color.setHex(0xd4dce8);
-        this.keyLight.intensity = 0.65;
+        this.targetBgColor.setHex(0x161d2b);
+        this.hemiLight.intensity = 0.72;
+        this.keyLight.color.setHex(0xdce4f0);
+        this.keyLight.intensity = 0.85;
         this.duelSpot.color.setHex(0xfff4e0);
         this.duelSpot.intensity = 42;
         this.bloomPass.strength = 0.08;
         break;
       case 'vengeance':
-        this.targetBgColor.setHex(0x070305);
-        this.hemiLight.intensity = 0.34;
-        this.keyLight.color.setHex(0x9fb0c7);
-        this.keyLight.intensity = 0.48;
+        this.targetBgColor.setHex(0x1c121b);
+        this.hemiLight.intensity = 0.62;
+        this.keyLight.color.setHex(0xb4c4dc);
+        this.keyLight.intensity = 0.72;
         this.duelSpot.color.setHex(0xffe0e2);
         this.duelSpot.intensity = 48;
         this.bloomPass.strength = 0.14;
         break;
       case 'sunset':
-        this.targetBgColor.setHex(0x1f0f09);
-        this.hemiLight.intensity = 0.72;
+        this.targetBgColor.setHex(0x2b1812);
+        this.hemiLight.intensity = 0.85;
         this.keyLight.color.setHex(0xffb46b);
         this.keyLight.intensity = 1.65;
         this.duelSpot.color.setHex(0xffd28a);
@@ -750,28 +771,28 @@ export class Board25DScene {
         this.bloomPass.strength = 0.14;
         break;
       case 'twilight':
-        this.targetBgColor.setHex(0x0b0a18);
-        this.hemiLight.intensity = 0.55;
+        this.targetBgColor.setHex(0x19182e);
+        this.hemiLight.intensity = 0.75;
         this.keyLight.color.setHex(0xdcc9ff);
-        this.keyLight.intensity = 0.9;
+        this.keyLight.intensity = 1.05;
         this.duelSpot.color.setHex(0xffe2a8);
         this.duelSpot.intensity = 24;
         this.bloomPass.strength = 0.1;
         break;
       case 'crimson':
-        this.targetBgColor.setHex(0x140407);
-        this.hemiLight.intensity = 0.36;
-        this.keyLight.color.setHex(0xff98a2);
-        this.keyLight.intensity = 0.75;
+        this.targetBgColor.setHex(0x260d14);
+        this.hemiLight.intensity = 0.62;
+        this.keyLight.color.setHex(0xffa4ae);
+        this.keyLight.intensity = 0.9;
         this.duelSpot.color.setHex(0xff4a60);
         this.duelSpot.intensity = 42;
         this.bloomPass.strength = 0.16;
         break;
       default:
-        this.targetBgColor.setHex(0x121620);
-        this.hemiLight.intensity = 1.2;
+        this.targetBgColor.setHex(0x1c2333);
+        this.hemiLight.intensity = 1.3;
         this.keyLight.color.setHex(0xfff8ed);
-        this.keyLight.intensity = 1.15;
+        this.keyLight.intensity = 1.2;
         this.duelSpot.intensity = 0;
         this.bloomPass.strength = 0.0;
         this.bloomPass.enabled = false;
@@ -958,6 +979,8 @@ export class Board25DScene {
         uDissolve: { value: 0 },
         uDissolveColor: { value: sig.clone() },
         uSkinMode: { value: 0 },
+        uRimBoost: { value: 0.0 },
+        uRimColor: { value: new THREE.Color(p.color === 'b' ? 0xb8dcff : 0xffe6a3) },
       },
     });
     const quad = new THREE.Mesh(this.sharedQuadGeo, mat);
@@ -1035,12 +1058,15 @@ export class Board25DScene {
     if (node.form === 'classic') {
       node.mat.uniforms.uAuraIntensity.value = 0.0;
       node.mat.uniforms.uWindStrength.value = 0.0;
+      node.mat.uniforms.uRimBoost.value = 0.0;
       return;
     }
 
-    // Ominous battle sprite: clean silhouette without glow unless enraged/charged via setPieceMadAura
+    // Ominous battle sprite: crisp shader rim separation so Black warriors stand out clearly in dark cutscenes
     node.mat.uniforms.uAuraIntensity.value = 0.0;
     node.mat.uniforms.uWindStrength.value = 1.15;
+    node.mat.uniforms.uRimBoost.value = node.color === 'b' ? 1.05 : 0.35;
+    node.mat.uniforms.uRimColor.value.setHex(node.color === 'b' ? 0xb8dcff : 0xffe6a3);
   }
 
   public getPieceById(id: number): SpritePiece25D | undefined {
