@@ -23,7 +23,11 @@ function getStampArg() {
 
 async function main() {
   const stamp = getStampArg();
-  const outDir = path.join(repoRoot, 'releases', '2026-12-13_main');
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  const outDir = path.join(repoRoot, 'releases', `${yyyy}-${mm}-${dd}_main`);
   fs.mkdirSync(outDir, { recursive: true });
 
   const result = await esbuild.build({

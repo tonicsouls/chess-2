@@ -9,7 +9,8 @@ $repoRoot = Split-Path -Parent $webRoot
 $apkProject = Join-Path $webRoot "android-apk"
 $buildDir = Join-Path $apkProject "build"
 $distDir = Join-Path $webRoot "dist"
-$releaseDir = Join-Path $repoRoot "releases\2026-12-13_main"
+$dateFolder = "$(Get-Date -Format 'yyyy-MM-dd')_main"
+$releaseDir = Join-Path $repoRoot "releases\$dateFolder"
 $outApk = Join-Path $releaseDir "CHESS_2_$Stamp.apk"
 
 $javaHome = "C:\Program Files\Unity\Hub\Editor\6000.3.6f1-x86_64\Editor\Data\PlaybackEngines\AndroidPlayer\OpenJDK"

@@ -346,6 +346,8 @@ export class Board25DScene {
     this.bindInput(canvas);
 
     window.addEventListener('resize', () => this.onResize());
+    window.visualViewport?.addEventListener('resize', () => this.onResize());
+    window.addEventListener('orientationchange', () => window.setTimeout(() => this.onResize(), 120));
     settingsStore.subscribe((st) => {
       this.applyQualityPreset(st.qualityPreset);
       if (st.pieceSkin !== this.currentSkin) {
@@ -458,14 +460,30 @@ export class Board25DScene {
     this.onResize();
   }
 
+  private getViewportSize(): { w: number; h: number } {
+    const w = Math.max(1, window.visualViewport?.width ?? window.innerWidth);
+    const h = Math.max(1, window.visualViewport?.height ?? window.innerHeight);
+    return { w, h };
+  }
+
+  private getPortraitPullback(): number {
+    const { w, h } = this.getViewportSize();
+    const aspect = w / h;
+    if (aspect < 0.88) {
+      return THREE.MathUtils.clamp(0.92 / Math.max(aspect, 0.32), 1.15, 2.05);
+    }
+    return 1.0;
+  }
+
   public onResize(): void {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const { w, h } = this.getViewportSize();
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     this.composer.setSize(w, h);
-    this.setOrientation(this.playerColor, false);
+    if (!this.titleDemoOrbit && !this.heroOrbitTarget) {
+      this.setOrientation(this.playerColor, false);
+    }
   }
 
   public squareToWorld(sq: Square): THREE.Vector3 {
@@ -483,12 +501,21 @@ export class Board25DScene {
 
   public setOrientation(playerColor: ColorSide, snap = false): void {
     this.playerColor = playerColor;
-    const isPortrait = window.innerHeight > window.innerWidth;
+    const { w, h } = this.getViewportSize();
+    const aspect = w / h;
     const zSign = playerColor === 'w' ? 1 : -1;
-    if (isPortrait) {
-      this.cameraTargetPos.set(0, 14.0, 7.6 * zSign);
-      this.cameraTargetLook.set(0, 0, 0.15 * zSign);
-      this.cameraTargetFov = 42;
+    if (aspect < 1.1) {
+      const fov = 40;
+      const dirY = 0.905;
+      const dirZ = 0.425 * zSign;
+      const halfWidthNeeded = 4.92;
+      const halfTan = Math.tan(THREE.MathUtils.degToRad(fov * 0.5));
+      const distHoriz = halfWidthNeeded / (halfTan * Math.max(aspect, 0.32)) + halfWidthNeeded * Math.abs(dirZ);
+      const distVert = (halfWidthNeeded * dirY) / (halfTan * 0.78) + halfWidthNeeded * Math.abs(dirZ);
+      const dist = Math.max(distHoriz, distVert);
+      this.cameraTargetPos.set(0, dist * dirY, dist * dirZ);
+      this.cameraTargetLook.set(0, 0, -0.25 * zSign);
+      this.cameraTargetFov = fov;
     } else {
       this.cameraTargetPos.set(0, 10.6, 6.2 * zSign);
       this.cameraTargetLook.set(0, 0, 0.15 * zSign);
@@ -536,10 +563,11 @@ export class Board25DScene {
 
   public whipPanTo(target: THREE.Vector3, dist = 3.1, height = 1.65, dutchDeg = 10, fov = 32, speed = 7.5): void {
     const zSign = this.playerColor === 'w' ? 1 : -1;
-    const side = dutchDeg >= 0 ? 1.1 : -1.1;
+    const pb = this.getPortraitPullback();
+    const side = (dutchDeg >= 0 ? 1.1 : -1.1) * pb;
     this.cameraLerpSpeed = speed;
     this.cameraTargetLook.set(target.x, 0.56, target.z);
-    this.cameraTargetPos.set(target.x + side, height, target.z + dist * zSign);
+    this.cameraTargetPos.set(target.x + side, height * Math.min(1.35, 0.8 + pb * 0.2), target.z + dist * pb * zSign);
     this.cameraTargetRoll = THREE.MathUtils.degToRad(dutchDeg);
     this.cameraTargetFov = fov;
   }
@@ -579,6 +607,7 @@ export class Board25DScene {
 
   public diveToTile(origin: THREE.Vector3, target: THREE.Vector3, mode: DiveMode = 'ots', sideSign = 1): void {
     const clearSide = this.pickClearSide(target, sideSign);
+    const pb = this.getPortraitPullback();
     const dir = new THREE.Vector3().subVectors(target, origin);
     dir.y = 0;
     if (dir.lengthSq() < 0.01) dir.set(0, 0, this.playerColor === 'w' ? -1 : 1);
@@ -588,27 +617,27 @@ export class Board25DScene {
     this.cameraLerpSpeed = 6.5;
     if (mode === 'ots') {
       this.cameraTargetLook.set(target.x, 0.62, target.z);
-      this.cameraTargetPos.copy(origin).addScaledVector(dir, -1.75).addScaledVector(perp, 1.18);
-      this.cameraTargetPos.y = 1.16;
+      this.cameraTargetPos.copy(origin).addScaledVector(dir, -1.75 * pb).addScaledVector(perp, 1.18 * pb);
+      this.cameraTargetPos.y = 1.16 * Math.min(1.4, 0.8 + pb * 0.2);
       this.cameraTargetRoll = THREE.MathUtils.degToRad(6 * clearSide);
       this.cameraTargetFov = 31;
     } else if (mode === 'low_front') {
       this.cameraTargetLook.set(target.x, 0.64, target.z);
-      this.cameraTargetPos.copy(target).addScaledVector(dir, 2.45).addScaledVector(perp, 0.72);
-      this.cameraTargetPos.y = 0.72;
+      this.cameraTargetPos.copy(target).addScaledVector(dir, 2.45 * pb).addScaledVector(perp, 0.72 * pb);
+      this.cameraTargetPos.y = 0.72 * Math.min(1.4, 0.8 + pb * 0.2);
       this.cameraTargetRoll = THREE.MathUtils.degToRad(-5 * clearSide);
       this.cameraTargetFov = 29;
     } else if (mode === 'sky_tilt') {
       this.cameraTargetLook.set(target.x, 1.25, target.z);
-      this.cameraTargetPos.copy(target).addScaledVector(dir, -2.15).addScaledVector(perp, 1.32);
-      this.cameraTargetPos.y = 0.48;
+      this.cameraTargetPos.copy(target).addScaledVector(dir, -2.15 * pb).addScaledVector(perp, 1.32 * pb);
+      this.cameraTargetPos.y = 0.48 * Math.min(1.4, 0.8 + pb * 0.2);
       this.cameraTargetRoll = THREE.MathUtils.degToRad(8 * clearSide);
       this.cameraTargetFov = 35;
     } else {
       const mid = new THREE.Vector3().lerpVectors(origin, target, 0.5);
       this.cameraTargetLook.set(mid.x, 0.58, mid.z);
-      this.cameraTargetPos.copy(mid).addScaledVector(perp, 2.7).addScaledVector(dir, -0.9);
-      this.cameraTargetPos.y = 1.05;
+      this.cameraTargetPos.copy(mid).addScaledVector(perp, 2.7 * pb).addScaledVector(dir, -0.9 * pb);
+      this.cameraTargetPos.y = 1.05 * Math.min(1.4, 0.8 + pb * 0.2);
       this.cameraTargetRoll = THREE.MathUtils.degToRad(9 * clearSide);
       this.cameraTargetFov = 32;
     }
@@ -636,40 +665,48 @@ export class Board25DScene {
     dutchDeg = 5,
     fov = 33,
   ): void {
+    const pb = this.getPortraitPullback();
+    const scaledRadius = radius * pb;
     this.cameraLerpSpeed = 6.0;
     this.cameraTargetLook.set(target.x, 0.62, target.z);
     this.cameraTargetPos.set(
-      target.x + Math.sin(angleRad) * radius,
-      height,
-      target.z + Math.cos(angleRad) * radius,
+      target.x + Math.sin(angleRad) * scaledRadius,
+      height * Math.min(1.35, 0.8 + pb * 0.2),
+      target.z + Math.cos(angleRad) * scaledRadius,
     );
     this.cameraTargetRoll = THREE.MathUtils.degToRad(dutchDeg);
     this.cameraTargetFov = fov;
   }
 
   public zenithCraneUp(target: THREE.Vector3): void {
+    const pb = this.getPortraitPullback();
     this.cameraLerpSpeed = 2.6;
     this.cameraTargetLook.set(target.x * 0.4, 0.25, target.z * 0.4);
-    this.cameraTargetPos.set(target.x * 0.3, 10.4, target.z * 0.3 + (this.playerColor === 'w' ? 4.8 : -4.8));
+    this.cameraTargetPos.set(target.x * 0.3, 10.4 * Math.min(1.45, 0.85 + pb * 0.25), target.z * 0.3 + (this.playerColor === 'w' ? 4.8 : -4.8) * pb);
     this.cameraTargetRoll = 0;
     this.cameraTargetFov = 42;
   }
 
   public dialogueCloseup(speakerWorld: THREE.Vector3, isWhiteSpeaker: boolean): void {
+    const { w, h } = this.getViewportSize();
+    const aspect = w / h;
+    const pb = this.getPortraitPullback();
     const zSign = this.playerColor === 'w' ? 1 : -1;
     const clearSide = this.pickClearSide(speakerWorld, isWhiteSpeaker ? 1 : -1);
-    const side = clearSide * 0.72;
+    const side = clearSide * 0.72 * Math.min(1.25, pb);
     this.cameraLerpSpeed = 7.2;
-    this.cameraTargetLook.set(speakerWorld.x, 0.62, speakerWorld.z);
-    this.cameraTargetPos.set(speakerWorld.x + side, 1.14, speakerWorld.z + 2.15 * zSign);
+    this.cameraTargetLook.set(speakerWorld.x, aspect < 0.85 ? 0.38 : 0.62, speakerWorld.z);
+    this.cameraTargetPos.set(speakerWorld.x + side, 1.14 * Math.min(1.35, 0.85 + pb * 0.2), speakerWorld.z + 2.15 * pb * zSign);
     this.cameraTargetRoll = THREE.MathUtils.degToRad(clearSide * 4);
     this.cameraTargetFov = 27;
   }
 
   public orbitShowcase(angleRad: number, radius = 6.5, height = 2.4, dutchDeg = 6, fov = 36): void {
+    const pb = this.getPortraitPullback();
+    const scaledRadius = radius * pb;
     this.cameraLerpSpeed = 5.5;
     this.cameraTargetLook.set(0, 0.48, 0);
-    this.cameraTargetPos.set(Math.sin(angleRad) * radius, height, Math.cos(angleRad) * radius);
+    this.cameraTargetPos.set(Math.sin(angleRad) * scaledRadius, height * Math.min(1.35, 0.85 + pb * 0.2), Math.cos(angleRad) * scaledRadius);
     this.cameraTargetRoll = THREE.MathUtils.degToRad(dutchDeg);
     this.cameraTargetFov = fov;
   }
@@ -1169,6 +1206,18 @@ export class Board25DScene {
         dragged.root.position.copy(this.squareToWorld(selSq));
       }
     });
+
+    window.addEventListener('pointercancel', () => {
+      if (!this.dragging) return;
+      const dragged = this.dragPiece;
+      const selSq = this.selectedSq;
+      this.dragging = false;
+      this.dragPiece = null;
+      this.dragMoved = false;
+      if (dragged && selSq) {
+        dragged.root.position.copy(this.squareToWorld(selSq));
+      }
+    });
   }
 
   private raycastBoard(clientX: number, clientY: number): { sq: Square | null; world: THREE.Vector3 | null } {
@@ -1260,26 +1309,35 @@ export class Board25DScene {
       if (this.titleDemoOrbit) {
         this.titleOrbitAngle += dt * 0.14;
         this.cameraLerpSpeed = 3.2;
+        const { w: vw, h: vh } = this.getViewportSize();
+        const aspect = vw / vh;
+        const scale =
+          aspect < 1.05
+            ? Math.max(1.0, 5.2 / (Math.tan(THREE.MathUtils.degToRad(18)) * Math.max(aspect, 0.32) * 11.0))
+            : 1.0;
         this.cameraTargetLook.set(0, 0.15, 0);
         this.cameraTargetPos.set(
-          Math.sin(this.titleOrbitAngle) * 9.8,
-          7.4,
-          Math.cos(this.titleOrbitAngle) * 9.8,
+          Math.sin(this.titleOrbitAngle) * 9.8 * scale,
+          7.4 * scale,
+          Math.cos(this.titleOrbitAngle) * 9.8 * scale,
         );
         this.cameraTargetRoll = 0;
         this.cameraTargetFov = 36;
       } else if (this.heroOrbitTarget) {
         this.heroOrbitAngle += dt * 0.44;
         this.cameraLerpSpeed = 5.2;
+        const pb = this.getPortraitPullback();
+        const heroRadius = 2.65 * pb;
+        const heroHeight = 1.08 * Math.min(1.35, 0.85 + pb * 0.25);
         this.cameraTargetLook.set(
           this.heroOrbitTarget.x,
           this.heroOrbitTarget.y + 0.56,
           this.heroOrbitTarget.z,
         );
         this.cameraTargetPos.set(
-          this.heroOrbitTarget.x + Math.sin(this.heroOrbitAngle) * 2.65,
-          this.heroOrbitTarget.y + 1.08,
-          this.heroOrbitTarget.z + Math.cos(this.heroOrbitAngle) * 2.65,
+          this.heroOrbitTarget.x + Math.sin(this.heroOrbitAngle) * heroRadius,
+          this.heroOrbitTarget.y + heroHeight,
+          this.heroOrbitTarget.z + Math.cos(this.heroOrbitAngle) * heroRadius,
         );
         this.cameraTargetRoll = THREE.MathUtils.degToRad(3.5);
         this.cameraTargetFov = 29;

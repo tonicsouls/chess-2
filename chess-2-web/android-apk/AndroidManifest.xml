@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.tonicsouls.chess2"
-    android:versionCode="20261213"
-    android:versionName="1.0-2026.12.13">
+    android:versionCode="20261214"
+    android:versionName="1.0-2026.12.14">
 
     <uses-sdk
         android:minSdkVersion="24"
@@ -20,6 +20,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:screenOrientation="userPortrait"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
             android:launchMode="singleTask">
             <intent-filter>
